@@ -64,12 +64,16 @@ try {
         const output = run('fish', ['--no-config', '-c', `
             set --global fish_function_path ${quote(source + '/functions')} $fish_function_path
             source ${quote(source + '/conf.d/_pure_init.fish')}
-            source ${quote(source + '/conf.d/pure.fish')}
+            function load_plugin
+                source ${quote(source + '/conf.d/pure.fish')}
+                echo continued
+            end
+            load_plugin
             set --query pure_symbol_prompt; and exit 1
             set --query _pure_fresh_session; and exit 2
             functions --handlers | string match '*_pure_prompt_new_line*'; and exit 3
             functions --query _pure_install _pure_update _pure_uninstall; or exit 4`]);
-        assert.equal(output, '');
+        assert.equal(output, 'continued');
     });
     check('Install, update, and uninstall events initialize noninteractive shells', () => {
         const config = temporary + '/lifecycle/fish';

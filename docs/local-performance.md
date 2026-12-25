@@ -38,10 +38,10 @@ node scripts/test-performance.cjs
 ```
 
 The harness creates isolated homes, configuration directories, and Git fixtures.
-To also exercise the existing async plugin from a chezmoi checkout, run:
+To also exercise the installed async plugin and its configuration, run:
 
 ```sh
-PURE_ASYNC_CONFIG="$(chezmoi source-path)/dot_config/fish/conf.d" node scripts/test-performance.cjs
+PURE_ASYNC_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d" node scripts/test-performance.cjs
 ```
 
 Failed checks append diagnostic records to

@@ -2,7 +2,8 @@ set --global pure_version 4.19.2  # For bug report and tag-after-merge workflow
 
 # Fisher lifecycle handlers explicitly request defaults in noninteractive shells.
 if not status is-interactive; and not contains -- --initialize $argv
-    return
+    # Leave only this sourced file. A return also ends Fisher's calling function.
+    exit 0
 end
 
 # Base colors
