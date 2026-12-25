@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ inputs.tag || github.event.ref }}
@@ -72,7 +72,7 @@ jobs:
           cat release-notes.md
 
       - name: Create GitHub Release
-        if: github.event_name == 'create'
+        if: github.event_name == 'create' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.CI_TOKEN_4_WORKFLOW_FROM_WORKFLOW }}
           RELEASE_TAG: ${{ steps.tags.outputs.tag }}

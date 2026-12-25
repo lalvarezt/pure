@@ -90,24 +90,51 @@ try {
             emit _pure_init_update
             test "$pure_version" = ${quote(fs.readFileSync(source + '/conf.d/pure.fish', 'utf8').match(/^set --global pure_version (\S+)/m)[1])}; or exit 2
             emit pure_uninstall
-            test -e ${quote(config + '/conf.d/pure.fish')}; and exit 3
+            functions --query _pure_uninstall; and exit 3
+            set --query pure_version; and exit 4
             true`], { env: { ...env, XDG_CONFIG_HOME: path.dirname(config) } });
+        // Fisher owns file removal, including the files that define event handlers.
+        for (const file of ['conf.d/pure.fish', 'conf.d/_pure_init.fish', 'functions/_pure_set_default.fish']) {
+            assert.ok(fs.existsSync(path.join(config, file)), file);
+        }
         assert.match(output, /Now using:/);
         assert.match(output, /Updating:/);
     });
-    check('Git state uses one query and reflects edits without changing directories', () => {
+    check('Git checks filters before one status snapshot and reflects edits in place', () => {
         const directory = repository();
         const trace = temporary + '/git.trace';
         assert.equal(prompt(directory, '', { GIT_TRACE: trace }), 'main');
         const commands = fs.readFileSync(trace, 'utf8').split('\n').filter(line => line.includes('built-in: git '));
-        assert.equal(commands.length, 1, commands.join('\n'));
-        assert.match(commands[0], /status --porcelain=v2/);
+        assert.equal(commands.length, 2, commands.join('\n'));
+        assert.match(commands[0], /config .*--get-regexp/);
+        assert.match(commands[1], /status --porcelain=v2/);
         fs.writeFileSync(directory + '/file', 'modified\n');
         assert.equal(prompt(directory), 'main*');
         git(directory, 'add', 'file');
         assert.equal(prompt(directory), 'main*');
         git(directory, 'commit', '--quiet', '-m', 'change');
         assert.equal(prompt(directory), 'main');
+    });
+    check('The combined renderer refreshes repository protections and leaves the index alone', () => {
+        const directory = repository();
+        const marker = directory + '/.git/ran';
+        const hook = directory + '/.git/probe';
+        fs.writeFileSync(hook, '#!/bin/sh\ntouch .git/ran\ncat\n', { mode: 0o755 });
+        fs.writeFileSync(directory + '/.git/info/attributes', 'file filter=probe\n');
+        fs.utimesSync(directory + '/file', 1, 1);
+        const index = fs.readFileSync(directory + '/.git/index');
+        const output = fish(`
+            _pure_prompt_git
+            git config core.fsmonitor ${quote(hook)}
+            git config filter.probe.clean ${quote(hook)}
+            git config filter.probe.required true
+            _pure_prompt_git
+            echo changed >file
+            _pure_prompt_git
+        `, directory, { GIT_OPTIONAL_LOCKS: '1' });
+        assert.equal(output, 'main\nmain\nmain*');
+        assert.equal(fs.existsSync(marker), false);
+        assert.deepEqual(fs.readFileSync(directory + '/.git/index'), index);
     });
     check('Detached HEAD displays a short object id without name-rev', () => {
         const directory = repository();
@@ -127,7 +154,12 @@ try {
         const unborn = temporary + '/unborn';
         fs.mkdirSync(unborn);
         git(unborn, 'init', '--quiet', '--initial-branch=empty');
+        git(unborn, 'remote', 'add', 'origin', directory);
+        git(unborn, 'fetch', '--quiet', 'origin');
+        git(unborn, 'config', 'branch.empty.remote', 'origin');
+        git(unborn, 'config', 'branch.empty.merge', 'refs/heads/main');
         assert.equal(prompt(unborn), 'empty');
+        assert.equal(fish('_pure_prompt_git_pending_commits 2>&1', unborn), '');
         fs.writeFileSync(unborn + '/untracked', 'new\n');
         assert.equal(prompt(unborn), 'empty*');
     });
@@ -205,7 +237,13 @@ try {
         const directory = repository();
         const worktree = directory + '-worktree';
         git(directory, 'worktree', 'add', '--quiet', '-b', 'other', worktree);
+        git(directory, 'config', 'extensions.worktreeConfig', 'true');
+        git(worktree, 'config', '--worktree', 'filter.probe.clean', 'touch ran-filter; cat');
+        fs.writeFileSync(directory + '/.git/info/attributes', 'file filter=probe\n');
+        fs.utimesSync(worktree + '/file', 1, 1);
         assert.equal(prompt(worktree), 'other');
+        assert.equal(fs.existsSync(worktree + '/ran-filter'), false);
+        git(worktree, 'config', '--worktree', '--unset', 'filter.probe.clean');
         fs.writeFileSync(worktree + '/file', 'other\n');
         git(worktree, 'commit', '--quiet', '-am', 'other change');
         fs.writeFileSync(directory + '/file', 'main\n');

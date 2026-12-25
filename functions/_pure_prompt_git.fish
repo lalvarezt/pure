@@ -9,7 +9,7 @@ function _pure_prompt_git \
     end
 
     # Refresh every prompt. PWD alone cannot detect edits, commits, or stashes.
-    set --local snapshot (command git --no-optional-locks status --porcelain=v2 --branch --show-stash --ahead-behind --ignore-submodules 2>/dev/null)
+    set --local snapshot (GIT_OPTIONAL_LOCKS=0 _pure_git status --porcelain=v2 --branch --show-stash --ahead-behind --ignore-submodules 2>/dev/null)
     or return 0
 
     set --local branch
@@ -34,7 +34,7 @@ function _pure_prompt_git \
     end
 
     if test "$branch" = '(detached)'
-        set branch (command git rev-parse --short HEAD 2>/dev/null)
+        set branch (_pure_git rev-parse --short HEAD 2>/dev/null)
     end
     set --local prompt (_pure_set_color $pure_color_git_branch)"$branch"
     if test "$dirty" = true

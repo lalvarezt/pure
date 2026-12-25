@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { spawnSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
 const output = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'pure-performance-results.json'));
@@ -30,6 +30,9 @@ const metadata = {
     version: run('git', ['show', baseline + ':conf.d/pure.fish'], { cwd: root }).match(/^set --global pure_version (\S+)/m)[1],
 };
 const sourceFiles = ['conf.d/_pure_init.fish', 'conf.d/pure.fish', ...fs.readdirSync(path.join(root, 'functions')).filter(file => file.endsWith('.fish')).map(file => 'functions/' + file)];
+// Older baselines may predate helpers such as _pure_git.
+const baselineFiles = run('git', ['ls-tree', '-r', '--name-only', metadata.commit, '--', 'functions', 'conf.d'], { cwd: root })
+    .split('\n').filter(file => file.endsWith('.fish'));
 const results = {
     measured: new Date().toISOString(), fish: run('fish', ['--version']),
     platform: `${process.platform}/${process.arch}`, upstream: metadata,
@@ -53,15 +56,13 @@ try {
         const config = path.join(home, 'config/fish');
         fs.mkdirSync(config + '/functions', { recursive: true });
         fs.mkdirSync(config + '/conf.d');
-        const functions = path.join(root, 'functions');
-        for (const file of fs.readdirSync(functions).filter(file => /^_pure.*\.fish$|^fish_(prompt|mode_prompt|title)\.fish$/.test(file))) {
-            fs.copyFileSync(path.join(functions, file), path.join(config, 'functions', file));
-        }
-        for (const file of ['_pure_init.fish', 'pure.fish']) {
-            fs.copyFileSync(path.join(root, 'conf.d', file), path.join(config, 'conf.d', file));
-        }
-        if (variant !== 'optimized') {
-            for (const file of sourceFiles) fs.writeFileSync(path.join(config, file), run('git', ['show', baseline + ':' + file], { cwd: root }) + '\n');
+        if (variant === 'optimized') {
+            for (const file of sourceFiles) fs.copyFileSync(path.join(root, file), path.join(config, file));
+        } else {
+            for (const file of baselineFiles) {
+                const contents = execFileSync('git', ['show', metadata.commit + ':' + file], { cwd: root, env });
+                fs.writeFileSync(path.join(config, file), contents);
+            }
         }
         if (variant === 'guards') {
             for (const file of ['_pure_init.fish', 'pure.fish']) {

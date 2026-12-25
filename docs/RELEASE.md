@@ -31,7 +31,7 @@ The workflows contain these jobs:
 * **macOS tests:** install Fish with Homebrew and run the FishTape suite.
 * **Version bump:** after Alpine tests pass on `master`, compute and push the next version when needed.
 * **Tag creation:** when `conf.d/pure.fish` changes on `master`, create a `vX.Y.Z` tag from `$pure_version`.
-* **Release creation:** when a version tag is created, generate notes and publish a GitHub Release.
+* **Release creation** runs on a version tag or a manual dispatch. The workflow drafts a GitHub release for review and manual publication.
 * **Documentation:** build screenshots, update `docs/changelog.md` from GitHub Releases, and publish the MkDocs site. Pull requests run the build without deployment.
 * **Social posting:** when a release is published, post its summary to Bluesky and Mastodon.
 
@@ -63,10 +63,9 @@ The `add-version-tag.yml` pipeline is triggered only for `master` when `./conf.d
 
 ### Workflows
 
-
 #### Tests execution
 
-see: [.github/workflows/ci.yml](.github/workflows/ci.yml)
+see: [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 
 ```mermaid
 ---
@@ -95,7 +94,7 @@ FILES_CHANGES(Files changed<br/>event)  --> |"
 
 #### Documentation generation
 
-see: [.github/workflows/doc.yml](.github/workflows/doc.yml)
+see: [.github/workflows/doc.yml](../.github/workflows/doc.yml)
 
 ```mermaid
 ---
@@ -118,7 +117,7 @@ DISPATCH("`_workflow_dispatch_<br/>event`") --> IMAGE[Build docker image]
 
 #### Posting to social networks
 
-see: [.github/workflows/social-networks.yml](.github/workflows/social-networks.yml)
+see: [.github/workflows/social-networks.yml](../.github/workflows/social-networks.yml)
 
 ```mermaid
 ---
@@ -135,11 +134,11 @@ flowchart TD
 
 #### New release
 
-see: [.github/workflows/release-notes.yml](.github/workflows/release-notes.yml)
+see: [.github/workflows/release-notes.yml](../.github/workflows/release-notes.yml)
 
 ```mermaid
 ---
-title: Generate and publish release notes
+title: Draft, review and publish release notes
 ---
 
 flowchart TD
@@ -148,10 +147,12 @@ flowchart TD
   CI --x|failed| STOP@{ shape: framed-circle, label: "Stop" }
   BUMP -->|Push conf.d/pure.fish| TAG["`Add version tag<br/>(_add-version-tag.yml_)`"]
   TAG -->|create: vX.Y.Z tag| RELEASE["`Generate release notes<br/>(_release-notes.yml_)`"]
-  RELEASE -->|release| SOCIAL["`Post message on social networks<br/>(_social-networks.yml_)`"]
+  DISPATCH(Manual dispatch) --> RELEASE
+  RELEASE -->|draft release| PUBLISH_RELEASE["Review release notes"]
+  PUBLISH_RELEASE -->|👋 manually publish<br>gh release edit --draft=false v9.9.9| SOCIAL["`Post message on social networks<br/>(_social-networks.yml_)`"]
 ```
 
-Add the repository secret `CI_TOKEN_4_WORKFLOW_FROM_WORKFLOW` as a fine-grained personal access token with **Contents: read and write** permission. The workflows use it to push the version commit, create the tag and publish the release so those actions can trigger the next workflows. The release-note generator also needs the separate `COPILOT_GITHUB_TOKEN` secret with **Copilot Requests: Read** permission.
+Add the repository secret `CI_TOKEN_4_WORKFLOW_FROM_WORKFLOW` as a fine-grained personal access token with **Contents: read and write** permission. The workflows use it to push the version commit, create the tag and draft the release so those actions can trigger the next workflows. The release-note generator also needs the separate `COPILOT_GITHUB_TOKEN` secret with **Copilot Requests: Read** permission.
 
 [next-version]: https://github.com/thenativeweb/get-next-version
 [push]: https://github.com/ad-m/github-push-action

@@ -1,8 +1,10 @@
 source (status dirname)/fixtures/constants.fish
 source (status dirname)/mocks/spectra.fish
 source (status dirname)/../functions/_pure_prompt_git_dirty.fish
+source (status dirname)/../functions/_pure_git.fish
 @echo (_print_filename (status filename))
 
+set --global marker /tmp/pure_pure_prompt_git_dirty.marker # left by repository commands Git must not run
 
 function before_each
     mkdir -p /tmp/pure_pure_prompt_git_dirty # prevent conflict between parallel test files
@@ -17,7 +19,7 @@ function before_each
 end
 
 function after_each
-    rm -rf /tmp/pure_pure_prompt_git_dirty
+    rm -rf /tmp/pure_pure_prompt_git_dirty $marker
 end
 
 
@@ -92,4 +94,32 @@ before_each
 
     _pure_prompt_git_dirty
 ) = (set_color brblack)'*'
+after_each
+
+before_each
+@test "_pure_prompt_git_dirty: does not run repository core.fsmonitor (GHSA-cpjx-3h5v-9694)" (
+    printf '#!/bin/sh\ntouch %s\n' $marker >.git/fsmonitor.sh
+    chmod +x .git/fsmonitor.sh
+    git config --local core.fsmonitor $PWD/.git/fsmonitor.sh
+
+    _pure_prompt_git_dirty >/dev/null 2>&1
+    test -e $marker
+) $status -eq $FAILURE
+after_each
+
+before_each
+@test "_pure_prompt_git_dirty: does not run repository clean filter (GHSA-cpjx-3h5v-9694)" (
+    printf '#!/bin/sh\ntouch %s\ncat\n' $marker >.git/clean.sh
+    chmod +x .git/clean.sh
+    git config --local filter.evil.clean $PWD/.git/clean.sh
+    echo '*.txt filter=evil' >.gitattributes
+    echo "content" >file.txt
+    git add .gitattributes file.txt
+    git commit --quiet --message 'add filtered file'
+    rm -f $marker
+    touch -t 200001010000 file.txt # stat change forces Git to re-read the content
+
+    _pure_prompt_git_dirty >/dev/null 2>&1
+    test -e $marker
+) $status -eq $FAILURE
 after_each

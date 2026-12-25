@@ -11,9 +11,8 @@ function before_all
     _purge_configs
     _disable_colors
 
-    set --global cgroup_namespace /tmp/proc/1/cgroup
-    set --global namespace (dirname $cgroup_namespace)
-    mkdir -p $namespace; and touch $cgroup_namespace
+    set --global cgroup_namespace (mktemp)
+    echo '0::/docker/test' >$cgroup_namespace
 end
 before_all
 
@@ -24,42 +23,37 @@ function before_each
 end
 
 function after_all
-    rm -rf \
-        $namespace \
-        $cgroup_namespace
+    rm -f $cgroup_namespace
     set --erase cgroup_namespace
-    set --erase namespace
-    set --erase called
 end
 
 before_each
 @test "pure_enable_container_detection: feature is disabled" (
     set --universal pure_enable_container_detection false
-    _spy_response uname "fake-os"
+    _spy _pure_detect_container_by_cgroup_method
 
-    _pure_is_inside_container
+    _pure_is_inside_container $cgroup_namespace
 
-    _has_called uname # should NOT be called
+    _has_called _pure_detect_container_by_cgroup_method
 ) $status -eq $FAILURE
 
 before_each
-@test "pure_enable_container_detection: feature is enabled" (
+@test "pure_enable_container_detection: enabled without calling uname" (
     set --universal pure_enable_container_detection true
-    _spy_response uname "fake-os"
+    _spy uname
 
-    _pure_is_inside_container
+    _pure_is_inside_container $cgroup_namespace
 
-    _has_called uname # should be called
-) $status -eq $SUCCESS
+    _has_called uname
+) $status -eq $FAILURE
 
 before_each
-if test (command uname -s) != Darwin # non-macOS
-    @test "_pure_is_inside_container: true for Github Action on Ubuntu" (
-        set --universal pure_enable_container_detection true
+@test "_pure_is_inside_container: Docker cgroup identifies a container" (
+    set --universal pure_enable_container_detection true
+    _mock_exit_status _pure_detect_container_by_pid_method $FAILURE
 
-        _pure_is_inside_container
-    ) $status -eq $SUCCESS
-end
+    _pure_is_inside_container $cgroup_namespace
+) $status -eq $SUCCESS
 
 before_each
 if test (command uname -s) = Darwin # macos
@@ -92,7 +86,7 @@ if test (command uname -s) = Linux
         _mock_exit_status _pure_detect_container_by_cgroup_method $FAILURE
         _spy _pure_detect_container_by_pid_method
 
-        _pure_is_inside_container
+        _pure_is_inside_container $cgroup_namespace
 
         _has_called _pure_detect_container_by_pid_method
     ) $status -eq $SUCCESS
@@ -104,7 +98,7 @@ if test (command uname -s) = Linux
         set --universal pure_enable_container_detection true
         _spy _pure_detect_container_by_cgroup_method
 
-        _pure_is_inside_container
+        _pure_is_inside_container $cgroup_namespace
         _has_called _pure_detect_container_by_cgroup_method
     ) $status -eq $SUCCESS
 end
